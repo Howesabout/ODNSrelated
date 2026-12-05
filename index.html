@@ -164,7 +164,9 @@ function build(id,f,out){
   }else if(id==='flute'){
     const s=osc('sine',f,r()),t=osc('triangle',f*2,r());
     s.connect(gain(.55)).connect(out);t.connect(gain(.07)).connect(out);
-    const n=noise(),bp=filt('bandpass',f*2,3);n.connect(bp).connect(gain(.18)).connect(out);
+    // breath: a short chiff at the start, then only a faint, narrow breath tone
+    const n=noise(),bp=filt('bandpass',f*2,14),br=gain(0),t0=ctx.currentTime;n.connect(bp).connect(br).connect(out);
+    br.gain.setValueAtTime(.06,t0);br.gain.setTargetAtTime(.012,t0+.05,.12);
     const v=osc('sine',5);const vg=gain(9);v.connect(vg);vg.connect(s.detune);vg.connect(t.detune);
     srcs.push(s,t,n,v);
   }else if(id==='choir'){
@@ -207,7 +209,7 @@ function noteOff(m){
   finish(m);
 }
 function finish(m){voices.delete(m);const k=keyEls.get(m);if(k){k.classList.remove('on');k.firstChild.style.height='0'}updateHiss()}
-function updateHiss(){if(hissG)hissG.gain.setTargetAtTime(voices.size?.02:0,ctx.currentTime,.15)}
+function updateHiss(){if(hissG)hissG.gain.setTargetAtTime(voices.size?(TAPES[tape].id==='flute'?.006:.02):0,ctx.currentTime,.15)}
 
 function applyControls(){
   const vol=+$('vol').value,tone=+$('tone').value,p=+$('pitch').value,w=+$('wow').value;
