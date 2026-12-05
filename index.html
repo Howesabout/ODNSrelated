@@ -98,7 +98,8 @@ const TAPES=[
   {id:'choir',name:'Choir',atk:.38,rel:.5},
   {id:'cello',name:'Cello',atk:.1,rel:.3},
   {id:'brass',name:'Brass',atk:.06,rel:.25}];
-const KEYMAP='awsedftgyhujkolp;\'';
+// physical keys (e.code), so Shift and non-UK/US layouts can't change which note a key plays
+const KEYMAP=['KeyA','KeyW','KeyS','KeyE','KeyD','KeyF','KeyT','KeyG','KeyY','KeyH','KeyU','KeyJ','KeyK','KeyO','KeyL','KeyP','Semicolon','Quote'];
 const $=id=>document.getElementById(id);
 let ctx,bus,toneF,master,pitchBus,pitchSrc,wowG,flutG,hiss,hissG,noiseBuf,midiOk=false;
 let tape=0,shift=0,tapeLimit=true;const octave=48,SH=2;
@@ -148,9 +149,14 @@ function init(){
   const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=4000;
   hissG=ctx.createGain();hissG.gain.value=0;hiss.connect(hp).connect(hissG).connect(master);hiss.start();
   applyControls();
-  $('lamp').classList.add('on');$('start').hidden=true;
+  // only show the motor as on once the browser actually lets audio run: a MIDI note before any
+  // click or key press creates the context suspended, and it stays silent until a real gesture
+  ctx.onstatechange=updateMotor;updateMotor();
 }
-function osc(type,f,det=0){const o=ctx.createOscillator();o.type=type;o.frequency.value=f;o.detune.value=det;pitchBus.connect(o.detune);return o}
+function updateMotor(){const on=ctx.state==='running';$('lamp').classList.toggle('on',on);$('start').hidden=on}
+function osc(type,f,det=0){const o=ctx.createOscillator();o.type=type;o.frequency.value=f;o.detune.value=det;pitchBus.connect(o.detune);
+  o.addEventListener('ended',()=>pitchBus.disconnect(o.detune)); // otherwise the shared pitch bus keeps every old note alive
+  return o}
 function noise(){const n=ctx.createBufferSource();n.buffer=noiseBuf;n.loop=true;n.loopStart=Math.random();return n}
 function filt(type,f,q=1){const b=ctx.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;return b}
 function gain(v){const g=ctx.createGain();g.gain.value=v;return g}
@@ -189,14 +195,18 @@ function build(id,f,out){
   return srcs;
 }
 
-function noteOn(m,vel=1){
-  if(!ctx||m<LO||m>HI||voices.has(m))return;
+// src names who is holding the note ('p'+pointerId, 'k'+key code, 'midi'), so releasing one input
+// doesn't stop a note another input is still holding
+function noteOn(m,vel=1,src='?'){
+  if(!ctx||m<LO||m>HI)return;
+  const held=voices.get(m);if(held){held.by.add(src);return}
   const t=TAPES[tape],now=ctx.currentTime,f=440*2**((m+12*shift-69)/12);
   const env=ctx.createGain();env.gain.value=0;env.connect(bus);
   const lvl=.55*(.5+.5*vel)*(m<55?1.15:1);
   env.gain.setValueAtTime(0,now);env.gain.linearRampToValueAtTime(lvl,now+t.atk);
   const srcs=build(t.id,f,env);srcs.forEach(s=>s.start(now));
-  const v={env,srcs,start:now,lvl,rel:t.rel,timer:null};
+  srcs[0].addEventListener('ended',()=>env.disconnect()); // all sources stop together, however the note ends
+  const v={env,srcs,start:now,lvl,rel:t.rel,timer:null,by:new Set([src])};
   if(tapeLimit){ // the tape strip ends: a quick fade at 8 s
     env.gain.setValueAtTime(lvl,now+7.75);env.gain.linearRampToValueAtTime(0,now+8);
     srcs.forEach(s=>s.stop(now+8.05));
@@ -204,13 +214,14 @@ function noteOn(m,vel=1){
   }
   voices.set(m,v);keyEls.get(m)?.classList.add('on');updateHiss();
 }
-function noteOff(m){
+// with src, release only that holder's claim; without it, stop the note outright
+function noteOff(m,src){
   const v=voices.get(m);if(!v)return;
+  if(src!=null){v.by.delete(src);if(v.by.size)return}
   const now=ctx.currentTime;clearTimeout(v.timer);
   v.env.gain.cancelScheduledValues(now);v.env.gain.setValueAtTime(v.env.gain.value,now);
   v.env.gain.setTargetAtTime(0,now,v.rel/4);
   v.srcs.forEach(s=>{try{s.stop(now+v.rel*1.5)}catch(e){}});
-  setTimeout(()=>v.env.disconnect(),v.rel*1500+100);
   finish(m);
 }
 function finish(m){voices.delete(m);const k=keyEls.get(m);if(k){k.classList.remove('on');k.firstChild.style.height='0'}updateHiss()}
@@ -242,10 +253,10 @@ kb.addEventListener('pointerdown',e=>{init();kb.setPointerCapture(e.pointerId);m
 kb.addEventListener('pointermove',e=>{if(ptr.has(e.pointerId)||e.buttons)move(e)});
 function move(e){
   const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('.key'),m=el?+el.dataset.m:null,old=ptr.get(e.pointerId);
-  if(m===old)return;if(old!=null)noteOff(old);
-  if(m!=null){ptr.set(e.pointerId,m);noteOn(m,.85)}else ptr.delete(e.pointerId);
+  if(m===old)return;if(old!=null)noteOff(old,'p'+e.pointerId);
+  if(m!=null){ptr.set(e.pointerId,m);noteOn(m,.85,'p'+e.pointerId)}else ptr.delete(e.pointerId);
 }
-['pointerup','pointercancel'].forEach(t=>kb.addEventListener(t,e=>{const m=ptr.get(e.pointerId);if(m!=null)noteOff(m);ptr.delete(e.pointerId)}));
+['pointerup','pointercancel'].forEach(t=>kb.addEventListener(t,e=>{const m=ptr.get(e.pointerId);if(m!=null)noteOff(m,'p'+e.pointerId);ptr.delete(e.pointerId)}));
 
 /* ---- Input: computer keyboard ---- */
 function setShift(n){
@@ -261,20 +272,20 @@ $('octDn').addEventListener('click',()=>setShift(shift-1));
 $('octUp').addEventListener('click',()=>setShift(shift+1));
 addEventListener('keydown',e=>{
   if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||e.target.matches('input'))return;
-  const k=e.key.toLowerCase(),i=KEYMAP.indexOf(k);
-  if(i>=0){init();const m=octave+i;down.set(k,m);noteOn(m,.85);e.preventDefault()}
-  else if(k==='z')setShift(shift-1);
-  else if(k==='x')setShift(shift+1);
-  else if(k>='1'&&k<=String(TAPES.length))setTape(+k-1);
+  const c=e.code,i=KEYMAP.indexOf(c),d=/^(Digit|Numpad)(\d)$/.exec(c);
+  if(i>=0){init();const m=octave+i;down.set(c,m);noteOn(m,.85,'k'+c);e.preventDefault()}
+  else if(c==='KeyZ')setShift(shift-1);
+  else if(c==='KeyX')setShift(shift+1);
+  else if(d&&+d[2]>=1&&+d[2]<=TAPES.length)setTape(+d[2]-1);
 });
-addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(down.has(k)){noteOff(down.get(k));down.delete(k)}});
-addEventListener('blur',()=>{[...voices.keys()].forEach(noteOff);down.clear()});
+addEventListener('keyup',e=>{const c=e.code;if(down.has(c)){noteOff(down.get(c),'k'+c);down.delete(c)}});
+addEventListener('blur',()=>{[...voices.keys()].forEach(m=>noteOff(m));down.clear();ptr.clear()});
 
 /* ---- Input: Web MIDI (Chrome) ---- */
 if(navigator.requestMIDIAccess)navigator.requestMIDIAccess().then(a=>{
   const hook=()=>a.inputs.forEach(inp=>inp.onmidimessage=ev=>{
     const[s,n,v]=ev.data,c=s&0xf0;
-    if(c===0x90&&v>0){init();noteOn(n,v/127)}else if(c===0x80||(c===0x90&&v===0))noteOff(n);
+    if(c===0x90&&v>0){init();noteOn(n,v/127,'midi')}else if(c===0x80||(c===0x90&&v===0))noteOff(n,'midi');
   });hook();a.onstatechange=hook;
 }).catch(()=>{});
 }
