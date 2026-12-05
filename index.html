@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tape Keys</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@500;700&family=Archivo:wght@400;600&display=swap">
+<style>
+/* VOICE: warm, playful, a little mechanical — a 1960s studio instrument you can play now.
+   IDEA: a tape-replay keyboard cabinet: walnut cheeks, brushed control panel, one strip of tape per key.
+   PICTURE: the whole instrument, keys large, each key showing its 8 seconds of tape running out.
+   COLOUR and TYPE: walnut #4a2a18, sage-steel panel #c7ccbd, ivory keys, signal red #e0442b; Archivo Narrow 700 + Archivo.
+   LAYOUT: modest title, then the instrument full width; controls row in the panel; help text beneath. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#efe9df,#16110d);--ink:light-dark(#1d1510,#efe6da);--mute:light-dark(#5d5148,#b4a698);
+  --wood:#4a2a18;--wood2:#6b3d22;--panel:#c7ccbd;--panel2:#aeb4a3;--red:#e0442b;--ivory:#f6f0e2}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,48px) max(4vw,12px);max-width:1240px;margin:0 auto}
+h1{font:700 clamp(32px,5vw,52px)/1.05 "Archivo Narrow",sans-serif;margin:0 0 4px;text-wrap:balance}
+.lede{margin:0 0 20px;color:var(--mute);max-width:66ch}
+.cab{background:linear-gradient(90deg,var(--wood) 0,var(--wood2) 18px,var(--wood) 36px) left/36px 100% no-repeat,
+  linear-gradient(270deg,var(--wood) 0,var(--wood2) 18px,var(--wood) 36px) right/36px 100% no-repeat,var(--wood);
+  border-radius:14px;padding:14px 36px 28px;box-shadow:0 24px 40px -18px #0009,inset 0 2px 0 #ffffff22}
+.panel{background:linear-gradient(#d4d8cb,var(--panel) 40%,var(--panel2));border-radius:6px;padding:14px 16px;color:#1d1510;
+  display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;box-shadow:inset 0 -3px 0 #0002,0 2px 0 #0004}
+.brand{font:700 22px/1 "Archivo Narrow",sans-serif;letter-spacing:.02em;display:flex;align-items:center;gap:10px;flex-basis:100%}
+.lamp{width:14px;height:14px;border-radius:50%;background:#6d2a20;box-shadow:inset 0 1px 2px #0008}
+.lamp.on{background:var(--red);box-shadow:0 0 10px var(--red),inset 0 -2px 3px #0004}
+.tapes{display:flex;gap:6px;flex-wrap:wrap}
+.tapes button{font:600 14px Archivo,sans-serif;min-height:44px;padding:0 14px;border:0;border-radius:5px;cursor:pointer;
+  background:#f2efe6;color:#1d1510;box-shadow:0 3px 0 #0004;transition:transform .05s}
+.tapes button[aria-pressed=true]{background:#1d1510;color:#f6f0e2;transform:translateY(2px);box-shadow:0 1px 0 #0004}
+.ctl{display:flex;flex-direction:column;font-size:13px;font-weight:600;gap:2px}
+.ctl input{width:96px;accent-color:var(--red);height:28px}
+.ctl output{font-weight:400;color:#4b4139}
+.chk{flex-direction:row;align-items:center;gap:6px;min-height:44px}.chk input{width:20px;height:20px}
+button:focus-visible,input:focus-visible,.key:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.slot{height:10px;margin:14px 6px 0;border-radius:3px;background:#120a06;box-shadow:inset 0 2px 3px #000}
+.kb{position:relative;display:flex;height:clamp(170px,26vw,250px);margin-top:10px;user-select:none;touch-action:none}
+.key{position:relative;flex:1;background:linear-gradient(#fffaf0,var(--ivory) 80%,#e3dac6);border:1px solid #7a6a55;border-top:0;
+  border-radius:0 0 5px 5px;cursor:pointer;overflow:hidden}
+.key.blk{position:absolute;top:0;height:62%;z-index:2;background:linear-gradient(#3a302a,#120d0a 85%);border-color:#000;border-radius:0 0 4px 4px}
+.key.on{background:linear-gradient(#e9e1cf,#ddd2ba)}.key.blk.on{background:linear-gradient(#1a1410,#000)}
+.key i{position:absolute;left:0;right:0;bottom:0;height:0;background:#e0442b44;pointer-events:none}
+.key.blk i{background:#e0442b88}
+.key b{position:absolute;bottom:6px;left:0;right:0;text-align:center;font:600 11px Archivo,sans-serif;color:#8a7a66}
+.key.blk b{color:#9d8f80;bottom:4px}
+.help{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px 32px;margin-top:22px;color:var(--mute);font-size:15px}
+.help h2{font:700 18px/1.2 "Archivo Narrow",sans-serif;color:var(--ink);margin:0 0 4px}
+kbd{font:600 13px Archivo,sans-serif;border:1px solid currentColor;border-radius:4px;padding:0 5px}
+#start{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:#120a06cc;border-radius:6px;color:#f6f0e2;
+  font:700 22px "Archivo Narrow",sans-serif;border:0;cursor:pointer;width:100%}
+#start[hidden]{display:none}
+@media(max-width:600px){.cab{padding:10px 14px 18px;background:var(--wood)}.ctl input{width:90px}.key b{display:none}}
+@media(prefers-reduced-motion:reduce){.tapes button{transition:none}}
+</style>
+</head>
+<body>
+<main class="band">
+  <h1>Tape Keys</h1>
+  <p class="lede">A tape-replay keyboard in the spirit of the 1960s Mellotron, synthesised live in your browser. Every key plays its own strip of “tape” that runs out after eight seconds, with wow, flutter and hiss.</p>
+  <div class="cab">
+    <div class="panel">
+      <div class="brand"><span class="lamp" id="lamp"></span>Tape Keys</div>
+      <div class="tapes" id="tapes" role="group" aria-label="Tape bank"></div>
+      <label class="ctl">Volume <input id="vol" type="range" min="0" max="1" step="0.01" value="0.7"><output id="volO">70%</output></label>
+      <label class="ctl">Tone <input id="tone" type="range" min="600" max="9000" step="10" value="4200"><output id="toneO">4.2 kHz</output></label>
+      <label class="ctl">Pitch <input id="pitch" type="range" min="-100" max="100" step="1" value="0"><output id="pitchO">0 cents</output></label>
+      <label class="ctl">Wow &amp; flutter <input id="wow" type="range" min="0" max="2" step="0.01" value="1"><output id="wowO">100%</output></label>
+      <label class="ctl chk"><input id="tlim" type="checkbox" checked> 8 s tape</label>
+    </div>
+    <div class="slot"></div>
+    <div style="position:relative">
+      <div class="kb" id="kb" aria-label="Keyboard"></div>
+      <button id="start">Click to switch the tape motor on</button>
+    </div>
+  </div>
+  <div class="help">
+    <div><h2>Play</h2>Click or touch the keys, or use your computer keyboard: <kbd>A</kbd>–<kbd>'</kbd> are the white keys and <kbd>W E T Y U O P</kbd> the black keys. <kbd>Z</kbd>/<kbd>X</kbd> shift the octave (now <b id="oct">C3</b>).</div>
+    <div><h2>Tapes</h2>Press <kbd>1</kbd>–<kbd>5</kbd> to switch banks: strings, flute, choir, cello and brass. A MIDI keyboard plugged into Chrome works too.</div>
+    <div><h2>The tape runs out</h2>The red fill on a held key shows its tape winding through. Like the real machine, a note stops after eight seconds; untick “8 s tape” to hold forever.</div>
+  </div>
+</main>
+<script>
+{
+const LO=43,HI=77,NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const TAPES=[
+  {id:'strings',name:'Strings',atk:.22,rel:.4},
+  {id:'flute',name:'Flute',atk:.07,rel:.25},
+  {id:'choir',name:'Choir',atk:.38,rel:.5},
+  {id:'cello',name:'Cello',atk:.1,rel:.3},
+  {id:'brass',name:'Brass',atk:.06,rel:.25}];
+const KEYMAP='awsedftgyhujkolp;\'';
+const $=id=>document.getElementById(id);
+let ctx,bus,toneF,master,pitchBus,pitchSrc,wowG,flutG,hiss,hissG,noiseBuf,midiOk=false;
+let tape=0,octave=48,tapeLimit=true;
+const voices=new Map(),keyEls=new Map(),down=new Map();
+const isBlack=m=>[1,3,6,8,10].includes(m%12);
+const nm=m=>NAMES[m%12]+(Math.floor(m/12)-1);
+
+/* ---- UI ---- */
+$('tapes').innerHTML=TAPES.map((t,i)=>`<button data-i="${i}" aria-pressed="${i===0}">${t.name}</button>`).join('');
+const whites=[];for(let m=LO;m<=HI;m++)if(!isBlack(m))whites.push(m);
+const kb=$('kb');
+kb.innerHTML=whites.map(m=>`<div class="key" data-m="${m}"><i></i><b>${m%12===0?nm(m):''}</b></div>`).join('');
+for(let m=LO;m<=HI;m++)if(isBlack(m)){
+  const idx=whites.indexOf(m-1)+1,w=100/whites.length;
+  kb.insertAdjacentHTML('beforeend',`<div class="key blk" data-m="${m}" style="left:${idx*w-w*.32}%;width:${w*.64}%"><i></i></div>`);
+}
+kb.querySelectorAll('.key').forEach(k=>keyEls.set(+k.dataset.m,k));
+
+function setTape(i){tape=i;$('tapes').querySelectorAll('button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+  try{localStorage.setItem('tk-tape',i)}catch(e){}}
+try{const s=+localStorage.getItem('tk-tape');if(s>=0&&s<TAPES.length)setTape(s)}catch(e){}
+$('tapes').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTape(+b.dataset.i)});
+
+/* ---- Audio engine ---- */
+function init(){
+  if(ctx){ctx.resume();return}
+  ctx=new (window.AudioContext||window.webkitAudioContext)();
+  noiseBuf=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
+  const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  bus=ctx.createGain();bus.gain.value=.5;
+  toneF=ctx.createBiquadFilter();toneF.type='lowpass';toneF.Q.value=.5;
+  const sat=ctx.createWaveShaper(),c=new Float32Array(1024);
+  for(let i=0;i<1024;i++){const x=i/511.5-1;c[i]=Math.tanh(1.6*x)/Math.tanh(1.6)}
+  sat.curve=c;sat.oversample='2x';
+  const head=ctx.createBiquadFilter();head.type='peaking';head.frequency.value=180;head.gain.value=3;head.Q.value=.8;
+  master=ctx.createGain();
+  const comp=ctx.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;
+  bus.connect(head).connect(toneF).connect(sat).connect(master).connect(comp).connect(ctx.destination);
+  // shared pitch modulation: wow (slow), flutter (fast), and the pitch knob
+  pitchBus=ctx.createGain();
+  const wow=ctx.createOscillator();wow.frequency.value=.55;wowG=ctx.createGain();
+  const flut=ctx.createOscillator();flut.frequency.value=8.3;flutG=ctx.createGain();
+  wow.connect(wowG).connect(pitchBus);flut.connect(flutG).connect(pitchBus);wow.start();flut.start();
+  pitchSrc=ctx.createConstantSource();pitchSrc.connect(pitchBus);pitchSrc.start();
+  // tape hiss, faded in while any key plays
+  hiss=ctx.createBufferSource();hiss.buffer=noiseBuf;hiss.loop=true;
+  const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=4000;
+  hissG=ctx.createGain();hissG.gain.value=0;hiss.connect(hp).connect(hissG).connect(master);hiss.start();
+  applyControls();
+  $('lamp').classList.add('on');$('start').hidden=true;
+}
+function osc(type,f,det=0){const o=ctx.createOscillator();o.type=type;o.frequency.value=f;o.detune.value=det;pitchBus.connect(o.detune);return o}
+function noise(){const n=ctx.createBufferSource();n.buffer=noiseBuf;n.loop=true;n.loopStart=Math.random();return n}
+function filt(type,f,q=1){const b=ctx.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;return b}
+function gain(v){const g=ctx.createGain();g.gain.value=v;return g}
+
+function build(id,f,out){
+  const srcs=[],r=()=>(Math.random()-.5)*6;
+  if(id==='strings'){
+    const lp=filt('lowpass',Math.min(f*6,5200),.7);lp.connect(out);
+    [-9,0,9].forEach(dt=>{const o=osc('sawtooth',f,dt+r());o.connect(gain(.22)).connect(lp);srcs.push(o)});
+    const v=osc('sine',5.2);const vg=gain(4);v.connect(vg);srcs.forEach(o=>vg.connect(o.detune));srcs.push(v);
+  }else if(id==='cello'){
+    const lp=filt('lowpass',Math.min(f*4,2600),1.2);lp.connect(out);
+    [-5,5].forEach(dt=>{const o=osc('sawtooth',f,dt+r());o.connect(gain(.3)).connect(lp);srcs.push(o)});
+    const s=osc('square',f/2,r());s.connect(gain(.08)).connect(lp);srcs.push(s);
+    const v=osc('sine',4.6);const vg=gain(7);v.connect(vg);srcs.forEach(o=>vg.connect(o.detune));srcs.push(v);
+  }else if(id==='flute'){
+    const s=osc('sine',f,r()),t=osc('triangle',f*2,r());
+    s.connect(gain(.55)).connect(out);t.connect(gain(.07)).connect(out);
+    const n=noise(),bp=filt('bandpass',f*2,3);n.connect(bp).connect(gain(.18)).connect(out);
+    const v=osc('sine',5);const vg=gain(9);v.connect(vg);vg.connect(s.detune);vg.connect(t.detune);
+    srcs.push(s,t,n,v);
+  }else if(id==='choir'){
+    const mix=gain(1);
+    [[650,.9],[1100,.45],[2500,.2],[3300,.1]].forEach(([fq,a])=>mix.connect(filt('bandpass',fq,7)).connect(gain(a*3)).connect(out));
+    [-11,0,12].forEach(dt=>{const o=osc('sawtooth',f,dt+r());o.connect(gain(.25)).connect(mix);srcs.push(o)});
+    const n=noise();n.connect(gain(.05)).connect(mix);
+    const v=osc('sine',4.2);const vg=gain(10);v.connect(vg);srcs.forEach(o=>vg.connect(o.detune));srcs.push(n,v);
+  }else{ // brass
+    const lp=filt('lowpass',f*2,2);lp.connect(out);
+    const now=ctx.currentTime;lp.frequency.setValueAtTime(f*1.5,now);lp.frequency.linearRampToValueAtTime(Math.min(f*9,6000),now+.12);
+    lp.frequency.setTargetAtTime(Math.min(f*5,4000),now+.12,.3);
+    [-4,4].forEach(dt=>{const o=osc('sawtooth',f,dt+r());o.connect(gain(.3)).connect(lp);srcs.push(o)});
+  }
+  return srcs;
+}
+
+function noteOn(m,vel=1){
+  if(!ctx||m<LO||m>HI||voices.has(m))return;
+  const t=TAPES[tape],now=ctx.currentTime,f=440*2**((m-69)/12);
+  const env=ctx.createGain();env.gain.value=0;env.connect(bus);
+  const lvl=.55*(.5+.5*vel)*(m<55?1.15:1);
+  env.gain.setValueAtTime(0,now);env.gain.linearRampToValueAtTime(lvl,now+t.atk);
+  const srcs=build(t.id,f,env);srcs.forEach(s=>s.start(now));
+  const v={env,srcs,start:now,lvl,rel:t.rel,timer:null};
+  if(tapeLimit){ // the tape strip ends: a quick fade at 8 s
+    env.gain.setValueAtTime(lvl,now+7.75);env.gain.linearRampToValueAtTime(0,now+8);
+    srcs.forEach(s=>s.stop(now+8.05));
+    v.timer=setTimeout(()=>{if(voices.get(m)===v)finish(m)},8100);
+  }
+  voices.set(m,v);keyEls.get(m)?.classList.add('on');updateHiss();
+}
+function noteOff(m){
+  const v=voices.get(m);if(!v)return;
+  const now=ctx.currentTime;clearTimeout(v.timer);
+  v.env.gain.cancelScheduledValues(now);v.env.gain.setValueAtTime(v.env.gain.value,now);
+  v.env.gain.setTargetAtTime(0,now,v.rel/4);
+  v.srcs.forEach(s=>{try{s.stop(now+v.rel*1.5)}catch(e){}});
+  setTimeout(()=>v.env.disconnect(),v.rel*1500+100);
+  finish(m);
+}
+function finish(m){voices.delete(m);const k=keyEls.get(m);if(k){k.classList.remove('on');k.firstChild.style.height='0'}updateHiss()}
+function updateHiss(){if(hissG)hissG.gain.setTargetAtTime(voices.size?.02:0,ctx.currentTime,.15)}
+
+function applyControls(){
+  const vol=+$('vol').value,tone=+$('tone').value,p=+$('pitch').value,w=+$('wow').value;
+  $('volO').textContent=Math.round(vol*100)+'%';$('toneO').textContent=(tone/1000).toFixed(1)+' kHz';
+  $('pitchO').textContent=(p>0?'+':'')+p+' cents';$('wowO').textContent=Math.round(w*100)+'%';
+  tapeLimit=$('tlim').checked;
+  if(!ctx)return;
+  const n=ctx.currentTime;
+  master.gain.setTargetAtTime(vol,n,.03);toneF.frequency.setTargetAtTime(tone,n,.03);
+  pitchSrc.offset.setTargetAtTime(p,n,.05);wowG.gain.setTargetAtTime(7*w,n,.05);flutG.gain.setTargetAtTime(2.5*w,n,.05);
+}
+['vol','tone','pitch','wow','tlim'].forEach(id=>$(id).addEventListener('input',applyControls));
+applyControls();
+
+/* tape progress on held keys */
+function tick(){
+  if(ctx)for(const[m,v]of voices){const k=keyEls.get(m);if(k)k.firstChild.style.height=(tapeLimit?Math.min(100,(ctx.currentTime-v.start)/8*100):0)+'%'}
+  requestAnimationFrame(tick)}
+tick();
+
+/* ---- Input: pointer ---- */
+$('start').addEventListener('click',init);
+const ptr=new Map();
+kb.addEventListener('pointerdown',e=>{init();kb.setPointerCapture(e.pointerId);move(e)});
+kb.addEventListener('pointermove',e=>{if(ptr.has(e.pointerId)||e.buttons)move(e)});
+function move(e){
+  const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('.key'),m=el?+el.dataset.m:null,old=ptr.get(e.pointerId);
+  if(m===old)return;if(old!=null)noteOff(old);
+  if(m!=null){ptr.set(e.pointerId,m);noteOn(m,.85)}else ptr.delete(e.pointerId);
+}
+['pointerup','pointercancel'].forEach(t=>kb.addEventListener(t,e=>{const m=ptr.get(e.pointerId);if(m!=null)noteOff(m);ptr.delete(e.pointerId)}));
+
+/* ---- Input: computer keyboard ---- */
+function showOct(){$('oct').textContent=nm(octave)}showOct();
+addEventListener('keydown',e=>{
+  if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||e.target.matches('input'))return;
+  const k=e.key.toLowerCase(),i=KEYMAP.indexOf(k);
+  if(i>=0){init();const m=octave+i;down.set(k,m);noteOn(m,.85);e.preventDefault()}
+  else if(k==='z'&&octave-12>=36){octave-=12;showOct()}
+  else if(k==='x'&&octave+12<=72){octave+=12;showOct()}
+  else if(k>='1'&&k<=String(TAPES.length))setTape(+k-1);
+});
+addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(down.has(k)){noteOff(down.get(k));down.delete(k)}});
+addEventListener('blur',()=>{[...voices.keys()].forEach(noteOff);down.clear()});
+
+/* ---- Input: Web MIDI (Chrome) ---- */
+if(navigator.requestMIDIAccess)navigator.requestMIDIAccess().then(a=>{
+  const hook=()=>a.inputs.forEach(inp=>inp.onmidimessage=ev=>{
+    const[s,n,v]=ev.data,c=s&0xf0;
+    if(c===0x90&&v>0){init();noteOn(n,v/127)}else if(c===0x80||(c===0x90&&v===0))noteOff(n);
+  });hook();a.onstatechange=hook;
+}).catch(()=>{});
+}
+</script>
+</body>
+</html>
