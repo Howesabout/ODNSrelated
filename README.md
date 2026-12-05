@@ -11,4 +11,5 @@ Open `index.html` in Chrome, click **Click to switch the tape motor on**, and pl
 - An 8-second tape limit per key, shown as a red fill on the held key (can be turned off)
 - Shared wow and flutter pitch modulation, tape hiss, a tape-head bump and soft saturation
 - Volume, tone, pitch (±100 cents) and wow/flutter controls
-- Mouse and multi-touch play, computer keyboard (`A`–`'` white keys, `W E T Y U O P` black keys, `Z`/`X` octave), and Web MIDI input
+- Keyboard octave buttons (or `Z`/`X`) move the whole keyboard up to two octaves lower or higher
+- Mouse and multi-touch play, computer keyboard (`A`–`'` white keys, `W E T Y U O P` black keys), and Web MIDI input
