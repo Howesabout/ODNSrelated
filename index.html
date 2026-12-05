@@ -85,7 +85,7 @@ kbd{font:600 13px Archivo,sans-serif;border:1px solid currentColor;border-radius
   </div>
   <div class="help">
     <div><h2>Play</h2>Click or touch the keys, or use your computer keyboard: <kbd>A</kbd>–<kbd>'</kbd> are the white keys and <kbd>W E T Y U O P</kbd> the black keys. Move the whole keyboard lower or higher with the − and + buttons or <kbd>Z</kbd>/<kbd>X</kbd>, up to two octaves each way.</div>
-    <div><h2>Tapes</h2>Press <kbd>1</kbd>–<kbd>5</kbd> to switch banks: strings, flute, choir, cello and brass. A MIDI keyboard plugged into Chrome works too.</div>
+    <div><h2>Tapes</h2>Press <kbd>1</kbd>–<kbd>5</kbd> to switch banks: strings, flute, choir, cello and brass. A MIDI keyboard plugged into Chrome works too, and always plays at its own pitch.</div>
     <div><h2>The tape runs out</h2>The red fill on a held key shows its tape winding through. Like the real machine, a note stops after eight seconds; untick “8 s tape” to hold forever.</div>
   </div>
 </main>
@@ -98,7 +98,8 @@ const TAPES=[
   {id:'choir',name:'Choir',atk:.38,rel:.5},
   {id:'cello',name:'Cello',atk:.1,rel:.3},
   {id:'brass',name:'Brass',atk:.06,rel:.25}];
-const KEYMAP='awsedftgyhujkolp;\'';
+// physical keys (e.code), so Shift and non-UK/US layouts can't change which note a key plays
+const KEYMAP=['KeyA','KeyW','KeyS','KeyE','KeyD','KeyF','KeyT','KeyG','KeyY','KeyH','KeyU','KeyJ','KeyK','KeyO','KeyL','KeyP','Semicolon','Quote'];
 const $=id=>document.getElementById(id);
 let ctx,bus,toneF,master,pitchBus,pitchSrc,wowG,flutG,hiss,hissG,noiseBuf,midiOk=false;
 let tape=0,shift=0,tapeLimit=true;const octave=48,SH=2;
@@ -148,9 +149,14 @@ function init(){
   const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=4000;
   hissG=ctx.createGain();hissG.gain.value=0;hiss.connect(hp).connect(hissG).connect(master);hiss.start();
   applyControls();
-  $('lamp').classList.add('on');$('start').hidden=true;
+  // only show the motor as on once the browser actually lets audio run: a MIDI note before any
+  // click or key press creates the context suspended, and it stays silent until a real gesture
+  ctx.onstatechange=updateMotor;updateMotor();
 }
-function osc(type,f,det=0){const o=ctx.createOscillator();o.type=type;o.frequency.value=f;o.detune.value=det;pitchBus.connect(o.detune);return o}
+function updateMotor(){const on=ctx.state==='running';$('lamp').classList.toggle('on',on);$('start').hidden=on}
+function osc(type,f,det=0){const o=ctx.createOscillator();o.type=type;o.frequency.value=f;o.detune.value=det;pitchBus.connect(o.detune);
+  o.addEventListener('ended',()=>pitchBus.disconnect(o.detune)); // otherwise the shared pitch bus keeps every old note alive
+  return o}
 function noise(){const n=ctx.createBufferSource();n.buffer=noiseBuf;n.loop=true;n.loopStart=Math.random();return n}
 function filt(type,f,q=1){const b=ctx.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;return b}
 function gain(v){const g=ctx.createGain();g.gain.value=v;return g}
@@ -189,31 +195,51 @@ function build(id,f,out){
   return srcs;
 }
 
-function noteOn(m,vel=1){
-  if(!ctx||m<LO||m>HI||voices.has(m))return;
-  const t=TAPES[tape],now=ctx.currentTime,f=440*2**((m+12*shift-69)/12);
+// p is the note's real pitch (a MIDI note number). Mouse and computer keys add the keyboard octave
+// shift when pressed; a MIDI keyboard plays its own pitch, anywhere the shifted keyboard can reach.
+// src names who is holding the note ('p'+pointerId, 'k'+key code, 'midi'), so releasing one input
+// doesn't stop a note another input is still holding.
+const PLO=LO-12*SH,PHI=HI+12*SH;
+function noteOn(p,vel=1,src='?'){
+  if(!ctx||p<PLO||p>PHI)return;
+  const held=voices.get(p);if(held){held.by.add(src);return}
+  const t=TAPES[tape],now=ctx.currentTime,f=440*2**((p-69)/12);
   const env=ctx.createGain();env.gain.value=0;env.connect(bus);
-  const lvl=.55*(.5+.5*vel)*(m<55?1.15:1);
+  const lvl=.55*(.5+.5*vel)*(p<55?1.15:1); // low notes a touch louder
   env.gain.setValueAtTime(0,now);env.gain.linearRampToValueAtTime(lvl,now+t.atk);
   const srcs=build(t.id,f,env);srcs.forEach(s=>s.start(now));
-  const v={env,srcs,start:now,lvl,rel:t.rel,timer:null};
-  if(tapeLimit){ // the tape strip ends: a quick fade at 8 s
-    env.gain.setValueAtTime(lvl,now+7.75);env.gain.linearRampToValueAtTime(0,now+8);
-    srcs.forEach(s=>s.stop(now+8.05));
-    v.timer=setTimeout(()=>{if(voices.get(m)===v)finish(m)},8100);
-  }
-  voices.set(m,v);keyEls.get(m)?.classList.add('on');updateHiss();
+  srcs[0].addEventListener('ended',()=>env.disconnect()); // all sources stop together, however the note ends
+  // el: the key lit for this note (none if it's off the keyboard as currently shifted)
+  const v={env,srcs,start:now,lvl,rel:t.rel,timer:null,by:new Set([src]),el:keyEls.get(p-12*shift),limited:false};
+  voices.set(p,v);
+  if(tapeLimit)setLimit(p,v,true);
+  v.el?.classList.add('on');updateHiss();
 }
-function noteOff(m){
-  const v=voices.get(m);if(!v)return;
+// the 8 s tape limit, applied (or lifted) for one sounding note, including when the box is
+// ticked or unticked while it's held
+function setLimit(p,v,on){
+  if(on===v.limited)return;
+  v.limited=on;clearTimeout(v.timer);
+  const g=v.env.gain,now=ctx.currentTime;
+  if(on){ // the tape strip ends: a quick fade at 8 s, or straight away if it's already been held longer
+    const end=Math.max(v.start+8,now+.25);
+    g.setValueAtTime(v.lvl,end-.25);g.linearRampToValueAtTime(0,end);
+    v.timer=setTimeout(()=>{if(voices.get(p)===v){v.srcs.forEach(s=>{try{s.stop()}catch(e){}});finish(p)}},(end-now)*1000+100);
+  }else{ // drop the pending fade and keep holding
+    g.cancelScheduledValues(now);g.setValueAtTime(g.value,now);g.linearRampToValueAtTime(v.lvl,now+.05);
+  }
+}
+// with src, release only that holder's claim; without it, stop the note outright
+function noteOff(p,src){
+  const v=voices.get(p);if(!v)return;
+  if(src!=null){v.by.delete(src);if(v.by.size)return}
   const now=ctx.currentTime;clearTimeout(v.timer);
   v.env.gain.cancelScheduledValues(now);v.env.gain.setValueAtTime(v.env.gain.value,now);
   v.env.gain.setTargetAtTime(0,now,v.rel/4);
   v.srcs.forEach(s=>{try{s.stop(now+v.rel*1.5)}catch(e){}});
-  setTimeout(()=>v.env.disconnect(),v.rel*1500+100);
-  finish(m);
+  finish(p);
 }
-function finish(m){voices.delete(m);const k=keyEls.get(m);if(k){k.classList.remove('on');k.firstChild.style.height='0'}updateHiss()}
+function finish(p){const k=voices.get(p)?.el;voices.delete(p);if(k){k.classList.remove('on');k.firstChild.style.height='0'}updateHiss()}
 function updateHiss(){if(hissG)hissG.gain.setTargetAtTime(voices.size?(TAPES[tape].id==='flute'?.006:.02):0,ctx.currentTime,.15)}
 
 function applyControls(){
@@ -222,6 +248,7 @@ function applyControls(){
   $('pitchO').textContent=(p>0?'+':'')+p+' cents';$('wowO').textContent=Math.round(w*100)+'%';
   tapeLimit=$('tlim').checked;
   if(!ctx)return;
+  for(const[p,v]of voices)setLimit(p,v,tapeLimit);
   const n=ctx.currentTime;
   master.gain.setTargetAtTime(vol,n,.03);toneF.frequency.setTargetAtTime(tone,n,.03);
   pitchSrc.offset.setTargetAtTime(p,n,.05);wowG.gain.setTargetAtTime(7*w,n,.05);flutG.gain.setTargetAtTime(2.5*w,n,.05);
@@ -231,7 +258,7 @@ applyControls();
 
 /* tape progress on held keys */
 function tick(){
-  if(ctx)for(const[m,v]of voices){const k=keyEls.get(m);if(k)k.firstChild.style.height=(tapeLimit?Math.min(100,(ctx.currentTime-v.start)/8*100):0)+'%'}
+  if(ctx)for(const v of voices.values())if(v.el)v.el.firstChild.style.height=(v.limited?Math.min(100,(ctx.currentTime-v.start)/8*100):0)+'%';
   requestAnimationFrame(tick)}
 tick();
 
@@ -241,11 +268,12 @@ const ptr=new Map();
 kb.addEventListener('pointerdown',e=>{init();kb.setPointerCapture(e.pointerId);move(e)});
 kb.addEventListener('pointermove',e=>{if(ptr.has(e.pointerId)||e.buttons)move(e)});
 function move(e){
-  const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('.key'),m=el?+el.dataset.m:null,old=ptr.get(e.pointerId);
-  if(m===old)return;if(old!=null)noteOff(old);
-  if(m!=null){ptr.set(e.pointerId,m);noteOn(m,.85)}else ptr.delete(e.pointerId);
+  // ptr remembers the key under each pointer and the pitch it started, which stays put if the octave changes
+  const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('.key'),m=el?+el.dataset.m:null,old=ptr.get(e.pointerId),id='p'+e.pointerId;
+  if(m===(old?old.m:null))return;if(old)noteOff(old.p,id);
+  if(m!=null){const p=m+12*shift;ptr.set(e.pointerId,{m,p});noteOn(p,.85,id)}else ptr.delete(e.pointerId);
 }
-['pointerup','pointercancel'].forEach(t=>kb.addEventListener(t,e=>{const m=ptr.get(e.pointerId);if(m!=null)noteOff(m);ptr.delete(e.pointerId)}));
+['pointerup','pointercancel'].forEach(t=>kb.addEventListener(t,e=>{const o=ptr.get(e.pointerId);if(o)noteOff(o.p,'p'+e.pointerId);ptr.delete(e.pointerId)}));
 
 /* ---- Input: computer keyboard ---- */
 function setShift(n){
@@ -261,20 +289,20 @@ $('octDn').addEventListener('click',()=>setShift(shift-1));
 $('octUp').addEventListener('click',()=>setShift(shift+1));
 addEventListener('keydown',e=>{
   if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||e.target.matches('input'))return;
-  const k=e.key.toLowerCase(),i=KEYMAP.indexOf(k);
-  if(i>=0){init();const m=octave+i;down.set(k,m);noteOn(m,.85);e.preventDefault()}
-  else if(k==='z')setShift(shift-1);
-  else if(k==='x')setShift(shift+1);
-  else if(k>='1'&&k<=String(TAPES.length))setTape(+k-1);
+  const c=e.code,i=KEYMAP.indexOf(c),d=/^(Digit|Numpad)(\d)$/.exec(c);
+  if(i>=0){init();const p=octave+i+12*shift;down.set(c,p);noteOn(p,.85,'k'+c);e.preventDefault()}
+  else if(c==='KeyZ')setShift(shift-1);
+  else if(c==='KeyX')setShift(shift+1);
+  else if(d&&+d[2]>=1&&+d[2]<=TAPES.length)setTape(+d[2]-1);
 });
-addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(down.has(k)){noteOff(down.get(k));down.delete(k)}});
-addEventListener('blur',()=>{[...voices.keys()].forEach(noteOff);down.clear()});
+addEventListener('keyup',e=>{const c=e.code;if(down.has(c)){noteOff(down.get(c),'k'+c);down.delete(c)}});
+addEventListener('blur',()=>{[...voices.keys()].forEach(m=>noteOff(m));down.clear();ptr.clear()});
 
 /* ---- Input: Web MIDI (Chrome) ---- */
 if(navigator.requestMIDIAccess)navigator.requestMIDIAccess().then(a=>{
   const hook=()=>a.inputs.forEach(inp=>inp.onmidimessage=ev=>{
     const[s,n,v]=ev.data,c=s&0xf0;
-    if(c===0x90&&v>0){init();noteOn(n,v/127)}else if(c===0x80||(c===0x90&&v===0))noteOff(n);
+    if(c===0x90&&v>0){init();noteOn(n,v/127,'midi')}else if(c===0x80||(c===0x90&&v===0))noteOff(n,'midi');
   });hook();a.onstatechange=hook;
 }).catch(()=>{});
 }
