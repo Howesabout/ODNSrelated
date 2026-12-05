@@ -1,4 +1,4 @@
-# Tape Keys
+# Jamotron
 
 A Mellotron-style tape-replay keyboard that runs in Chrome (or any modern browser) using the Web Audio API. Everything is one file, `index.html`, with no samples or build step.
 
